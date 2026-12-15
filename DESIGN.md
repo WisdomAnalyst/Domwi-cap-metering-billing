@@ -1,3 +1,5 @@
+
+
 # Design: Usage Metering & Billing Engine
 
 ## Problem
@@ -12,7 +14,7 @@ plan state in sync with Stripe via verified webhooks.
 
 ## Plans and quotas 
 | Plan | API calls / month | AI tokens / month |
-|------|-------------------|-------------------|
+||||
 | Free | 1,000             | 100,000           |
 | Pro  | 50,000 (proposed) | 5,000,000 (proposed) |
 
@@ -24,7 +26,7 @@ plan state in sync with Stripe via verified webhooks.
 
 ## Pricing constants (pinned in config/pricing.json)  [CONFIRM values]
 | Category | Rate (micro-USD per 1M tokens) | Notes |
-|----------|-------------------------------|-------|
+|          |                                |
 | Input (fresh) | 500,000 ($0.50) | illustrative |
 | Input (cached) | 125,000 ($0.125) | cheaper than fresh input |
 | Output | 2,000,000 ($2.00) | |
@@ -66,7 +68,7 @@ on the tenant row. Two concurrent requests cannot both pass the check.
 
 ## Status-code semantics  
 | Situation | Code | Reason message example |
-|-----------|------|------------------------|
+|           |      |                        |
 | Active plan, quota exhausted | 429 | "API call quota exceeded for this billing period (1000/1000)." |
 | Subscription past_due / unpaid / canceled | 402 | "Payment required: subscription is past_due. Update payment to continue." |
 | Idempotency key reused, different payload | 422 | "Idempotency key was already used with a different request body." |
@@ -91,7 +93,7 @@ Routes (HTTP) → Services (MeterService, QuotaService, PricingService, BillingS
 Repositories (Postgres) · Stripe adapter · Pricing config.
 
 ## Open decisions to confirm
-1. Language: Python + FastAPI?
+1. Language: Python 3.12 + FastAPI, SQLAlchemy 2.x, Alembic migrations, psycopg 3
 2. Pro plan numbers (proposed above).
 3. Pricing constants (illustrative; you may keep these or choose your own).
 4. Rounding rule (half-up per line item).
