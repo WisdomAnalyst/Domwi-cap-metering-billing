@@ -1,0 +1,9 @@
+{
+  "version": "v1",
+  "currency": "USD",
+  "unit": "micros",
+  "api_call": 2000,
+  "input_uncached": 2,
+  "input_cached": 1,
+  "output": 8
+}

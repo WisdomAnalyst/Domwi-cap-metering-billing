@@ -1,101 +1,19 @@
+## Pricing constants (pinned in config/pricing.json, version v1)
 
+All money is integer micro-units (1 micro = 0.000001 USD). Never store or compute floats.
 
-# Design: Usage Metering & Billing Engine
+| Key | Rate | Micros per unit |
+|---|---|---|
+| `api_call` | per call | 2000 |
+| `input_uncached` | per token | 2 ($2 / 1M tokens) |
+| `input_cached` | per token | 1 ($1 / 1M tokens) |
+| `output` | per token, includes reasoning | 8 ($8 / 1M tokens) |
 
-## Problem
-SaaS tenants consume billable actions (API calls, AI tokens). The system must record each
-action exactly once, enforce plan quotas, compute cost in exact integer math, and keep
-plan state in sync with Stripe via verified webhooks.
+Reasoning tokens are a subset of output tokens. They are billed at the output rate and are never added on top of output tokens.
 
-## Non-goals
-- No proration, invoicing, or overage billing in the core. (Stretch goals only.)
-- No real payments. Stripe test mode only.
-- No live model calls. Token counts are simulated input.
+Quota units: `api_call` consumes 1 unit per call. `ai_tokens` consumes 1 unit per token (uncached + cached + output, with reasoning already inside output).
 
-## Plans and quotas 
-| Plan | API calls / month | AI tokens / month |
-||||
-| Free | 1,000             | 100,000           |
-| Pro  | 50,000 (proposed) | 5,000,000 (proposed) |
+Cost formula for an AI request:
+cost_micros = uncached × 2 + cached × 1 + output × 8
 
-## Money representation
-- All money is integer **micro-USD** (1 USD = 1,000,000 micro-USD). No floats anywhere.
-- Rates are expressed as micro-USD per 1,000,000 tokens, so cost = tokens × rate ÷ 1,000,000.
-- Rounding: each usage line is rounded **half-up to the nearest micro-USD** at the end of the
-  computation, never per intermediate step.
-
-## Pricing constants (pinned in config/pricing.json)  [CONFIRM values]
-| Category | Rate (micro-USD per 1M tokens) | Notes |
-|          |                                |
-| Input (fresh) | 500,000 ($0.50) | illustrative |
-| Input (cached) | 125,000 ($0.125) | cheaper than fresh input |
-| Output | 2,000,000 ($2.00) | |
-| Reasoning | billed at output rate | counts as output, not a separate category |
-| API call | 1,000 per call ($0.001) | illustrative |
-
-Key rule: the four token categories are **never summed into one number before pricing**.
-Each is priced at its own rate.
-
-## Data model
-- `tenants(id, name, plan_id, status, created_at)`
-- `plans(id, name, api_call_limit, token_limit)`
-- `subscriptions(id, tenant_id, stripe_subscription_id UNIQUE, stripe_customer_id, status, current_period_end)`
-- `usage_events(id, tenant_id, type, quantity, idempotency_key, request_hash, response_snapshot, created_at, UNIQUE(tenant_id, idempotency_key))`
-- `processed_webhook_events(stripe_event_id PRIMARY KEY, type, processed_at)`
-- Indexes: `usage_events(tenant_id, type, created_at)` for monthly rollups.
-
-## Metering API contract
-`POST /generate` with headers `Idempotency-Key: <uuid>` and body
-`{ "tenant_id", "api_calls": int, "input_tokens": int, "cached_input_tokens": int, "output_tokens": int, "reasoning_tokens": int }`
-
-Idempotency behavior:
-1. Compute `request_hash` over the canonical body.
-2. Inside one transaction, insert the usage event. A unique-constraint conflict means the key
-   already exists.
-3. Same key + same hash → return the stored `response_snapshot`. No new event.
-4. Same key + different hash → **422** (key reused with a different payload).
-
-## Quota rule (exact) 
-- Let `used` = sum of this tenant's usage for the current period for the requested type.
-- Let `requested` = the amount in this request.
-- **Allowed iff `used + requested ≤ limit`.** A request that would cross the limit is rejected
-  whole, with no partial recording.
-- Consequence: at `used = 999, limit = 1000`, a request of 1 passes (`used` becomes 1000); a
-  request of 2 is rejected.
-
-Concurrency: the quota check and insert run in one transaction, with `SELECT ... FOR UPDATE`
-on the tenant row. Two concurrent requests cannot both pass the check.
-
-## Status-code semantics  
-| Situation | Code | Reason message example |
-|           |      |                        |
-| Active plan, quota exhausted | 429 | "API call quota exceeded for this billing period (1000/1000)." |
-| Subscription past_due / unpaid / canceled | 402 | "Payment required: subscription is past_due. Update payment to continue." |
-| Idempotency key reused, different payload | 422 | "Idempotency key was already used with a different request body." |
-| Bad input | 400 | Field-level validation errors |
-
-## Stripe integration
-- `POST /billing/checkout` creates a Checkout Session in test mode for the Pro price.
-- `POST /webhooks/stripe` uses the **raw body** for signature verification (`whsec_` secret).
-  - Bad signature → 400, no writes.
-  - Valid event: in **one transaction**, insert into `processed_webhook_events` (unique
-    `stripe_event_id`) and apply the event's current subscription state. A duplicate event
-    hits the unique constraint and is ignored.
-- Plan sync: subscription status and plan are derived from the event object's current state,
-  not from assumed event order.
-
-## Background job 
-Choice: a **nightly usage snapshot** job that writes per-tenant monthly totals, with retries and
-a failure log line. (Alternative: a webhook-retry worker.)
-
-## Layers
-Routes (HTTP) → Services (MeterService, QuotaService, PricingService, BillingService) →
-Repositories (Postgres) · Stripe adapter · Pricing config.
-
-## Open decisions to confirm
-1. Language: Python 3.12 + FastAPI, SQLAlchemy 2.x, Alembic migrations, psycopg 3
-2. Pro plan numbers (proposed above).
-3. Pricing constants (illustrative; you may keep these or choose your own).
-4. Rounding rule (half-up per line item).
-5. 402 vs 429 semantics (as above).
-6. Background job choice (nightly snapshot vs webhook-retry worker).
+Because each term is an independent product summed together, the total does not depend on the order the terms are applied.
