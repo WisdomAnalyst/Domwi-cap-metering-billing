@@ -1,0 +1,9 @@
+name: capstone-metering-billing
+lane: python
+base_url: http://localhost:8000
+
+run: docker compose up --build         
+seed: docker compose exec api python -m app.seed
+test: docker compose exec api pytest  
+
+endpoints: []                           
