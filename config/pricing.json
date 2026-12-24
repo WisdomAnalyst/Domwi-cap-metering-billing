@@ -1,9 +1,11 @@
 {
   "version": "v1",
   "currency": "USD",
-  "unit": "micros",
-  "api_call": 2000,
-  "input_uncached": 2,
-  "input_cached": 1,
-  "output": 8
+  "unit": "micro_usd",
+  "rate_basis": "per_1M_tokens",
+  "rounding": "floor per category: tokens * rate / 1000000 (integer division)",
+  "input_uncached_per_mtok": 500000,
+  "input_cached_per_mtok": 125000,
+  "output_per_mtok": 2000000,
+  "api_call_micros": 1000
 }

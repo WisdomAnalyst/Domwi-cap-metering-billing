@@ -24,16 +24,29 @@ plan state in sync with Stripe via verified webhooks.
 - Rounding: each usage line is rounded **half-up to the nearest micro-USD** at the end of the
   computation, never per intermediate step.
 
-## Pricing constants (pinned in config/pricing.json, v1)
+## Pricing constants (pinned in config/pricing.json) (v1, pinned)
+| Category | Rate (micro-USD per 1M tokens) | Notes |
+|          |                                |
+| Input (fresh) | 500,000 ($0.50) | illustrative |
+| Input (cached) | 125,000 ($0.125) | cheaper than fresh input |
+| Output | 2,000,000 ($2.00) | |
+| Reasoning | billed at output rate | counts as output, not a separate category |
+| API call | 1,000 per call ($0.001) | illustrative |
 
-| Category       | Rate (micro-USD per 1M tokens) | Notes                                  |
-|----------------|-------------------------------:|----------------------------------------|
-| Input (fresh)  | 500000 ($0.50)                 | illustrative                           |
-| Input (cached) | 125000 ($0.125)                | cheaper than fresh input               |
-| Output         | 2000000 ($2.00)                | reasoning tokens are billed here too   |
-| API call       | 1000 per call ($0.001)         | illustrative                           |
+Key rule: the four token categories are **never summed into one number before pricing**.
+Each is priced at its own rate.
 
-Rounding: each category is floored separately (`tokens * rate / 1000000`, integer division). The four categories are never summed into one number before pricing.
+## Data model
+- `tenants(id, name, plan_id, status, created_at)`
+- `plans(id, name, api_call_limit, token_limit)`
+- `subscriptions(id, tenant_id, stripe_subscription_id UNIQUE, stripe_customer_id, status, current_period_end)`
+- `usage_events(id, tenant_id, type, quantity, idempotency_key, request_hash, response_snapshot, created_at, UNIQUE(tenant_id, idempotency_key))`
+- `processed_webhook_events(stripe_event_id PRIMARY KEY, type, processed_at)`
+- Indexes: `usage_events(tenant_id, type, created_at)` for monthly rollups.
+
+## Metering API contract
+`POST /generate` with headers `Idempotency-Key: <uuid>` and body
+`{ "tenant_id", "api_calls": int, "input_tokens": int, "cached_input_tokens": int, "output_tokens": int, "reasoning_tokens": int }`
 
 Idempotency behavior:
 1. Compute `request_hash` over the canonical body.
