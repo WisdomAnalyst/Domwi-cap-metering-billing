@@ -8,6 +8,7 @@ action exactly once, enforce plan quotas, compute cost in exact integer math, an
 plan state in sync with Stripe via verified webhooks.
 
 ## Non-goals
+- No live Stripe mode, ever. Test mode and test cards only.
 - No proration, invoicing, or overage billing in the core. (Stretch goals only.)
 - No real payments. Stripe test mode only.
 - No live model calls. Token counts are simulated input.
@@ -16,7 +17,7 @@ plan state in sync with Stripe via verified webhooks.
 | Plan | API calls / month | AI tokens / month |
 ||||
 | Free | 1,000             | 100,000           |
-| Pro  | 50,000 (proposed) | 5,000,000 (proposed) |
+| Pro  | 50,000 | 5,000,000 |
 
 ## Money representation
 - All money is integer **micro-USD** (1 USD = 1,000,000 micro-USD). No floats anywhere.
@@ -92,10 +93,10 @@ a failure log line. (Alternative: a webhook-retry worker.)
 Routes (HTTP) → Services (MeterService, QuotaService, PricingService, BillingService) →
 Repositories (Postgres) · Stripe adapter · Pricing config.
 
-## Open decisions to confirm
-1. Language: Python 3.12 + FastAPI, SQLAlchemy 2.x, Alembic migrations, psycopg 3
-2. Pro plan numbers (proposed above).
-3. Pricing constants (illustrative; you may keep these or choose your own).
-4. Rounding rule (half-up per line item).
-5. 402 vs 429 semantics (as above).
-6. Background job choice (nightly snapshot vs webhook-retry worker).
+## Decisions (final)
+1. **Stack:** Python 3.12, FastAPI, psycopg 3, Alembic. SQLAlchemy is not used. Raw SQL goes through the repository module only.
+2. **Pro plan:** 50,000 API calls and 5,000,000 AI tokens per month. Fixed for v1.
+3. **Pricing:** the constants in `config/pricing.json` are fixed for v1. They are illustrative, not real provider prices.
+4. **Rounding:** half-up per line item, computed as `(tokens * rate + 500000) // 1000000`. Each category is rounded separately and never summed before pricing.
+5. **Status codes:** Free over quota returns 402. Pro over cap returns 429. Both return a JSON body with a clear message.
+6. **Background job:** a nightly rollup snapshot that recomputes each tenant's period cost. It retries with backoff (3 attempts) and logs `ALERT: rollup failed for tenant X after 3 attempts` on final failure. The webhook-retry worker is not built.

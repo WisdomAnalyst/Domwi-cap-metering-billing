@@ -3,7 +3,7 @@
   "currency": "USD",
   "unit": "micro_usd",
   "rate_basis": "per_1M_tokens",
-  "rounding": "floor per category: tokens * rate / 1000000 (integer division)",
+  "rounding": "half-up per line item: (tokens * rate + 500000) // 1000000",
   "input_uncached_per_mtok": 500000,
   "input_cached_per_mtok": 125000,
   "output_per_mtok": 2000000,
