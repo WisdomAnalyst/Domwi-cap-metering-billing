@@ -21,3 +21,10 @@ Honest log of how this was built: where AI helped, where it was wrong, and what 
 - **AI got wrong (and how I caught it):**
 - **What I changed myself and why:**
 - **Things I still don't fully understand:**- 2026-12-16: capstone name kept as 'capstone-metering-billing' (repo is Domwi-cap-metering-billing). Spec example was 'flyrank-capstone-metering-billing'; confirm with the portal if the name is enforced.
+
+## 2026-12-24 · Stage 0 closure (repair)
+- Fixed design tables that GitHub would not render (malformed separator rows).
+- Replaced the status-code table so it matches the rule: Free over quota = 402, Pro over cap = 429.
+- Resolved the SQLAlchemy/Alembic conflict: SQLAlchemy is installed only as an Alembic dependency.
+- Confirmed the Stripe non-goal line is present.
+- Repairs were made forward with new commits. Earlier commits briefly dropped design sections and left pricing out of sync; both were caught by checking headings and diff stats.

@@ -15,9 +15,9 @@ plan state in sync with Stripe via verified webhooks.
 
 ## Plans and quotas 
 | Plan | API calls / month | AI tokens / month |
-||||
-| Free | 1,000             | 100,000           |
-| Pro  | 50,000 | 5,000,000 |
+|------|-------------------:|------------------:|
+| Free | 1000               | 100000            |
+| Pro  | 50000              | 5000000           |
 
 ## Money representation
 - All money is integer **micro-USD** (1 USD = 1,000,000 micro-USD). No floats anywhere.
@@ -25,14 +25,13 @@ plan state in sync with Stripe via verified webhooks.
 - Rounding: each usage line is rounded **half-up to the nearest micro-USD** at the end of the
   computation, never per intermediate step.
 
-## Pricing constants (pinned in config/pricing.json) (v1, pinned)
-| Category | Rate (micro-USD per 1M tokens) | Notes |
-|          |                                |
-| Input (fresh) | 500,000 ($0.50) | illustrative |
-| Input (cached) | 125,000 ($0.125) | cheaper than fresh input |
-| Output | 2,000,000 ($2.00) | |
-| Reasoning | billed at output rate | counts as output, not a separate category |
-| API call | 1,000 per call ($0.001) | illustrative |
+## Pricing constants (v1, pinned in config/pricing.json)
+| Category       | Rate (micro-USD per 1M tokens) | Notes                                |
+|----------------|-------------------------------:|--------------------------------------|
+| Input (fresh)  | 500000 ($0.50)                 | illustrative                         |
+| Input (cached) | 125000 ($0.125)                | cheaper than fresh input             |
+| Output         | 2000000 ($2.00)                | reasoning tokens are billed here too |
+| API call       | 1000 per call ($0.001)         | illustrative                         |
 
 Key rule: the four token categories are **never summed into one number before pricing**.
 Each is priced at its own rate.
@@ -68,11 +67,12 @@ Concurrency: the quota check and insert run in one transaction, with `SELECT ...
 on the tenant row. Two concurrent requests cannot both pass the check.
 
 ## Status-code semantics  
-| Situation | Code | Reason message example |
-|           |      |                        |
-| Active plan, quota exhausted | 429 | "API call quota exceeded for this billing period (1000/1000)." |
+| Situation | Code | Message example |
+|-----------|-----:|-----------------|
+| Free tenant, usage + requested > limit | 402 | "Upgrade required: Free plan limit reached (1000/1000 API calls)." |
+| Pro tenant, usage + requested > limit | 429 | "Quota exceeded: Pro plan limit reached (50000/50000 API calls)." |
 | Subscription past_due / unpaid / canceled | 402 | "Payment required: subscription is past_due. Update payment to continue." |
-| Idempotency key reused, different payload | 422 | "Idempotency key was already used with a different request body." |
+| Idempotency key reused with a different body | 422 | "Idempotency key was already used with a different request body." |
 | Bad input | 400 | Field-level validation errors |
 
 ## Stripe integration
@@ -94,7 +94,7 @@ Routes (HTTP) → Services (MeterService, QuotaService, PricingService, BillingS
 Repositories (Postgres) · Stripe adapter · Pricing config.
 
 ## Decisions (final)
-1. **Stack:** Python 3.12, FastAPI, psycopg 3, Alembic. SQLAlchemy is not used. Raw SQL goes through the repository module only.
+1. **Stack:** Python 3.12, FastAPI, psycopg 3, Alembic. SQLAlchemy is installed only as an Alembic dependency. All queries are raw SQL through the repository module (psycopg 3).
 2. **Pro plan:** 50,000 API calls and 5,000,000 AI tokens per month. Fixed for v1.
 3. **Pricing:** the constants in `config/pricing.json` are fixed for v1. They are illustrative, not real provider prices.
 4. **Rounding:** half-up per line item, computed as `(tokens * rate + 500000) // 1000000`. Each category is rounded separately and never summed before pricing.
