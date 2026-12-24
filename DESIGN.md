@@ -24,7 +24,7 @@ plan state in sync with Stripe via verified webhooks.
 - Rounding: each usage line is rounded **half-up to the nearest micro-USD** at the end of the
   computation, never per intermediate step.
 
-## Pricing constants (pinned in config/pricing.json)  [CONFIRM values]
+## Pricing constants (pinned in config/pricing.json) (v1, pinned)
 | Category | Rate (micro-USD per 1M tokens) | Notes |
 |          |                                |
 | Input (fresh) | 500,000 ($0.50) | illustrative |
