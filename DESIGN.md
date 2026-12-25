@@ -100,3 +100,18 @@ Repositories (Postgres) · Stripe adapter · Pricing config.
 4. **Rounding:** half-up per line item, computed as `(tokens * rate + 500000) // 1000000`. Each category is rounded separately and never summed before pricing.
 5. **Status codes:** Free over quota returns 402. Pro over cap returns 429. Both return a JSON body with a clear message.
 6. **Background job:** a nightly rollup snapshot that recomputes each tenant's period cost. It retries with backoff (3 attempts) and logs `ALERT: rollup failed for tenant X after 3 attempts` on final failure. The webhook-retry worker is not built.
+
+## Stage 2: Metering and idempotency
+
+- **Transport:** `Idempotency-Key` header. Uniqueness is enforced by
+  `UNIQUE (tenant_id, idempotency_key)` on `usage_events`, so keys are scoped per tenant.
+- **Tenant identification:** `X-Tenant` header carrying the tenant slug.
+  Unknown slugs return 404. Missing or malformed headers return 400.
+- **Success status:** the first successful request returns 201 with the recorded body.
+- **Replay:** a duplicate key returns the stored status and body. No row is inserted.
+- **Concurrency:** `INSERT ... ON CONFLICT DO NOTHING ... RETURNING response_body`
+  is the guard. Parallel duplicates are resolved by the database, not application checks.
+- **Same key, different body:** the first response is replayed. Known limitation.
+  A `request_hash` column and a 422 response are deferred to a stretch item.
+- **Validation:** body errors return 400 (not Pydantic's default 422).
+- **Cost:** `cost_micros` is 0 in Stage 2. Stage 3 replaces it with pinned pricing.
